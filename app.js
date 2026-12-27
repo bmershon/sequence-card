@@ -1,6 +1,6 @@
 /* Sequence card. Copyright (C) 2026 Brooks Mershon. SPDX-License-Identifier: GPL-3.0-or-later */
 {
-const VERSION='1.0.4'; /* major.minor.patch, raised with every change. See CHANGELOG.md. */
+const VERSION='1.0.5'; /* major.minor.patch, raised with every change. See CHANGELOG.md. */
 const $=i=>document.getElementById(i);
 $('version').textContent='v'+VERSION;
 const say=t=>$('msg').textContent=t, stat=t=>$(cards.length?'status':'msg').textContent=t;

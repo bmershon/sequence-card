@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.5 (2026-12-27)
+
+- The title is now "Sequence Card".
+
 ## 1.0.4 (2026-12-27)
 
 - The README shows the front and back alignment test and how to fold it.
