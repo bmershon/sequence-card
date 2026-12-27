@@ -32,7 +32,12 @@ Then open http://127.0.0.1:8124/. There is nothing to install or build, and a lo
 
 1. Choose **Print the alignment test** and print it on plain paper at Actual size (100%). Check the ruler.
 2. If it is off, open **Correct a printer that is off-size or off-center** and enter the correction.
-3. Print the card on card stock.
+3. Fold the test and try it in your holder. FRONT and BACK should face out on opposite sides, both right side up when you turn it like a page.
+4. Print the card on card stock and fold it the same way.
+
+![The alignment test: a blank flap, then FRONT, then BACK, each with a ruler and a box, and short marks at the edges where it folds](docs/alignment-test.png)
+
+To fold it, keep the printing on the outside. Fold the blank flap behind FRONT at the first pair of marks, then fold BACK behind that at the second pair.
 
 ## iPhone and iPad
 

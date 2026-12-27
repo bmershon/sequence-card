@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.4 (2026-12-27)
+
+- The README shows the front and back alignment test and how to fold it.
+
 ## 1.0.3 (2026-12-27)
 
 - The README has screenshots and a link to the live app.
