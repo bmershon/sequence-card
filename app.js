@@ -1,6 +1,9 @@
+/* Sequence card. Copyright (C) 2026 Brooks Mershon. SPDX-License-Identifier: GPL-3.0-or-later */
 {
+const VERSION='1.0.0'; /* major.minor.patch, raised with every change. See CHANGELOG.md. */
 const $=i=>document.getElementById(i);
-const say=t=>$('msg').textContent=t, stat=t=>$('status').textContent=t;
+$('version').textContent='v'+VERSION;
+const say=t=>$('msg').textContent=t, stat=t=>$(cards.length?'status':'msg').textContent=t;
 const cards=[]; let cur=0, seq=0, timer=0;
 const KEY='sequence-card', IDS=['w','h','paper','sc','m','mt','n','fx','fy','bx','by'];
 const num=(id,lo,hi,d)=>{const v=parseFloat($(id).value);return Number.isFinite(v)?Math.min(hi,Math.max(lo,v)):d};
@@ -80,11 +83,11 @@ async function analyze(doc,no){
   const u=keep.reduce((a,b)=>[Math.min(a[0],b[0]),Math.min(a[1],b[1]),Math.max(a[2],b[2]),Math.max(a[3],b[3])],[w,h,0,0]);
   const frac=(b,p)=>[Math.max(0,b[0]-p)/w,Math.max(0,b[1]-p)/h,Math.min(w,b[2]+1+p)/w,Math.min(h,b[3]+1+p)/h];
   const auto=keep.length?frac(u,4):[0,0,1,1];
-  return {no,cv,form,wind,vp:base,rot:((page.rotate%360)+360)%360,auto,crop:auto.slice(),arrow:arrow&&frac(arrow,2),hide:(none?[]:[...tables,...words,...codeBoxes,...(arrow?[arrow]:[])]).map(b=>frac(b,codeBoxes.includes(b)?1:3)),user:[],gridForm:tables.some(b=>(b[2]-b[0])*(b[3]-b[1])>.25*w*h)};
+  return {no,cv,form,wind,vp:base,rot:((page.rotate%360)+360)%360,auto,arrow:arrow&&frac(arrow,2),hide:(none?[]:[...tables,...words,...codeBoxes]).map(b=>frac(b,codeBoxes.includes(b)?1:3)),user:[],gridForm:tables.some(b=>(b[2]-b[0])*(b[3]-b[1])>.25*w*h)};
 }
 /* The part of the original file name worth keeping: "OpenAero - Advanced Known KXYZ - Pilot (1).pdf" gives "Advanced Known KXYZ" */
 function shortName(file){
-  const s=file.replace(/\.pdf$/i,'').replace(/_/g,' ').replace(/\s*(\(\d+\)|\bcopy( \d+)?)\s*$/i,'').replace(/\s+/g,' ').trim();
+  const s=file.replace(/\.(pdf|seq)$/i,'').replace(/_/g,' ').replace(/\s*(\(\d+\)|\bcopy( \d+)?)\s*$/i,'').replace(/\s+/g,' ').trim();
   let p=s.split(/ - /).map(t=>t.trim()).filter(Boolean);
   if(/^OpenAero$/i.test(p[0]||'')){p=p.slice(1);if(p.length>1)p.pop()} /* OpenAero puts the pilot last */
   return p.join(' ').replace(/[^\p{L}\p{N} ._-]+/gu,' ').replace(/\s+/g,' ').trim().slice(0,80).trim()||'Sequence';
@@ -104,16 +107,99 @@ async function addPdf(bytes,file,sample){
   if(front<0){const plain=pages.map((p,i)=>i).filter(i=>pages[i].form!=='A'&&!pages[i].gridForm),l=plain.length?plain:[0];front=l[0];back=l[1]??-1}
   /* the starting example gives way, and the same PDF again replaces its card */
   const old=cards.findIndex(c=>c.sample||c.id===id),at=old<0?cards.length:old;
-  cards.splice(at,1,{id,sample,file:shortName(file),name:name.slice(0,120),lib,pages,side:[front,back],align:true,turn:false});cur=at;
+  /* Two forms of one sequence line up. Unrelated pages are cropped on their own. */
+  const mate=p=>p&&(p.form||p.wind),align=!!(mate(pages[front])&&mate(pages[back]));
+  cards.splice(at,1,{id,sample,file:shortName(file),name:name.slice(0,120),lib,pages,side:[front,back],crops:[{},{}],clean:true,align,turn:false});cur=at;active=0;sync(cards[at]);
 }
+
+/* OpenAero draws pasted sequences. It is large, so its frame loads on first use. The sandbox keeps it away from this page's storage. */
+let engine=null, asked=0;
+function openAero(){
+  return engine||=new Promise((ok,no)=>{
+    const f=document.createElement('iframe'),wait=new Map(),quit=setTimeout(()=>{removeEventListener('message',hear);f.remove();engine=null;no(Error('OpenAero did not load. Check the connection and try again.'))},30000);
+    const hear=e=>{if(e.source!==f.contentWindow)return;
+      if(e.data?.ready){clearTimeout(quit);ok((text,cls='powered')=>new Promise((y,n)=>{const id=++asked;wait.set(id,[y,n]);f.contentWindow.postMessage({id,text,cls},'*')}));return}
+      const w=wait.get(e.data?.id);if(!w)return;wait.delete(e.data.id);e.data.error?w[1](Error(e.data.error)):w[0](e.data)};
+    addEventListener('message',hear);
+    /* measured text needs a real size, so it is off screen and not hidden */
+    f.setAttribute('sandbox','allow-scripts');f.setAttribute('aria-hidden','true');f.tabIndex=-1;f.style.cssText='position:fixed;left:-3000px;top:0;width:1200px;height:900px;border:0;visibility:hidden';
+    f.src='vendor/openaero/render.html';document.body.append(f)});
+}
+/* One PDF page per form. Both share a height so the figures line up front and back. */
+async function formsPdf(forms){
+  const L=PDFLib,out=await L.PDFDocument.create(),bold=await out.embedFont(L.StandardFonts.HelveticaBold),reg=await out.embedFont(L.StandardFonts.Helvetica);
+  const all=forms.map(f=>[f.box,f.arrow].filter(Boolean)),pad=6,top=Math.min(...all.flat().map(b=>b[1]))-pad,H=Math.max(...all.flat().map(b=>b[3]))+pad-top;
+  const info=forms.map((f,i)=>{
+    const x0=Math.min(...all[i].map(b=>b[0]))-pad,W=Math.max(...all[i].map(b=>b[2]))+pad-x0,pg=out.addPage([W,H]),rgb=c=>c?L.rgb(...c):undefined;
+    for(const q of f.list){
+      pg.pushOperators(L.pushGraphicsState(),L.concatTransformationMatrix(1,0,0,-1,-x0,H+top),L.concatTransformationMatrix(...q.m),L.concatTransformationMatrix(1,0,0,-1,0,0));
+      if(q.d)pg.drawSvgPath(q.d,{x:0,y:0,color:rgb(q.fill),borderColor:rgb(q.stroke),borderWidth:q.stroke?q.width:0,borderDashArray:q.dash||undefined});
+      else{const font=q.bold?bold:reg,t=[...q.text].map(c=>{try{font.encodeText(c);return c}catch(e){return '?'}}).join(''),w=font.widthOfTextAtSize(t,q.size),z=Math.min(1,q.w/w);
+        pg.drawText(t,{x:q.x+(q.anchor==='middle'?(q.w-w*z)/2:q.anchor==='end'?q.w-w*z:0),y:-q.y,size:q.size*z,font,color:rgb(q.fill)})}
+      pg.pushOperators(L.popGraphicsState());
+    }
+    const frac=(b,p)=>[Math.max(0,(b[0]-p-x0)/W),Math.max(0,(b[1]-p-top)/H),Math.min(1,(b[2]+p-x0)/W),Math.min(1,(b[3]+p-top)/H)],arrow=f.arrow&&frac(f.arrow,1),auto=frac(f.box,3);
+    return {form:f.form,wind:f.form==='B'?'left':'right',auto,arrow,hide:[],gridForm:false};
+  });
+  return {bytes:await out.save(),info};
+}
+/* What Notes, Mail and Word do to a pasted sequence, undone */
+const plain=t=>t.replace(/[\u201c\u201d]/g,'"').replace(/[\u2018\u2019]/g,"'").replace(/\u2026/g,'...').replace(/\u2014/g,'--').replace(/[\u2010\u2011\u2013\u2212]/g,'-').replace(/[\u200b\ufeff]/g,'').replace(/\s+/g,' ').trim();
+let drawing=0, target=null;
+/* Both forms of a sequence, drawn and read back as pages */
+async function drawn(text,cls){
+  say(engine?'Drawing the sequence…':'Loading OpenAero…');
+  const res=await (await openAero())(text,cls);
+  if(!res.figures&&!res.illegal)throw Error('no figures were found in it');
+  const {bytes,info}=await formsPdf(res.forms),lib=await PDFLib.PDFDocument.load(bytes);
+  const doc=await pdfjsLib.getDocument({data:bytes.slice(),isEvalSupported:false,standardFontDataUrl:'vendor/pdfjs/standard_fonts/'}).promise;
+  const pages=[];for(let i=0;i<info.length;i++)pages.push(Object.assign(await analyze(doc,i+1),info[i]));
+  return {lib,pages,notes:res.notes,figures:res.figures,illegal:res.illegal,crops:[{},{}]};
+}
+/* An OpenAero .seq file is XML. The sequence is in sequence_text, and class is powered or glider. */
+async function addSeq(raw,file){
+  const read=type=>{const d=new DOMParser().parseFromString(raw,type);return d.querySelector('parsererror')?null:d.querySelector('sequence')};
+  const root=read('text/xml')||read('text/html'); /* old files are not always strict XML */
+  if(!root)throw Error('This is not an OpenAero sequence file.');
+  const get=k=>root.querySelector(k)?.textContent.trim()||'',text=plain(get('sequence_text')),cls=get('class')==='glider'?'glider':'powered';
+  if(!text)throw Error('This file has no figures in it.');
+  drawing++;const made=await drawn(text,cls);
+  const id='seq'+[...raw].reduce((a,c)=>(a*31+c.codePointAt(0))|0,raw.length),old=cards.findIndex(c=>c.id===id),at=old<0?cards.length:old;
+  cards.splice(at,1,{id,name:file.replace(/\.seq$/i,'').slice(0,120),file:shortName(file),side:[0,1],clean:true,align:true,turn:false,text,cls,...made});
+  cur=at;active=0;sync(cards[at]);
+}
+/* The box edits the card it made. With no such card, it makes one. */
+async function drawText(){
+  const id=++drawing,text=plain($('seq').value),card=target;
+  const drop=()=>{const i=cards.indexOf(card);if(i>=0){cards.splice(i,1);cur=Math.max(0,Math.min(cur,cards.length-1))}if(target===card)target=null};
+  if(!text){drop();ui(false);return}
+  try{
+    const made=await drawn(text,card?.cls);if(id!==drawing)return;
+    const next={id:0,name:'',file:'Sequence',side:[0,1],clean:true,align:true,turn:false,...(cards.includes(card)?card:{}),text:$('seq').value,...made};
+    const at=cards.indexOf(card);if(at<0)cards.push(next);else cards[at]=next;
+    cur=cards.indexOf(next);target=next;sync(next);ui(false);
+  }catch(e){if(id!==drawing)return;console.error(e);drop();ui(false);clearTimeout(timer);seq++;say('That sequence could not be drawn: '+e.message+'.')}
+}
+let typing=0;
+const typed=wait=>{clearTimeout(typing);drawing++;for(const i of ['pBoth','pFront','pBack'])$(i).disabled=true;typing=setTimeout(drawText,wait)};
+
+/* Each side keeps its own crop for each page, so one page can supply both sides. */
+let active=0;
+const pageOf=(card,s)=>card.pages[card.side[s]];
+const cropOf=(card,s)=>card.crops[s][card.side[s]]||=pageOf(card,s).auto.slice();
+const linked=card=>card.align&&pageOf(card,0)&&pageOf(card,1)&&card.side[0]!==card.side[1];
+/* Lined-up sides share a top and bottom, shown in both boxes, so the box is always exactly what prints. */
+function sync(card){if(!linked(card))return;const a=cropOf(card,0),b=cropOf(card,1);a[1]=b[1]=Math.min(a[1],b[1]);a[3]=b[3]=Math.max(a[3],b[3])}
+const grow=(b,p)=>[Math.max(0,b[0]-p),Math.max(0,b[1]-p),Math.min(1,b[2]+p),Math.min(1,b[3]+p)];
+/* Areas left off the card. The wind arrow is always lifted out, because it is printed again at the top. */
+const masks=(card,p)=>[...(card.clean?p.hide:[]),...(p.arrow?[grow(p.arrow,.001)]:[])];
 
 /* Card layout in points, origin bottom left. Both sides share one scale when aligned. */
 function layout(card,o){
   const t=card.turn,CW=t?o.H:o.W,CH=t?o.W:o.H,mx=t?o.mt:o.m,my=t?o.m:o.mt; /* turned: laid out sideways, then rotated */
   const s=card.side.map(i=>i>=0?card.pages[i]:null), strip=(card.name?13:0)+(s.some(p=>p?.arrow||p?.form)?25:0);
   const aw=CW-2*mx, ah=CH-2*my-strip;
-  let c=s.map(p=>p&&p.crop.slice());
-  if(card.align&&c[0]&&c[1]){const a=Math.min(c[0][1],c[1][1]),b=Math.max(c[0][3],c[1][3]);c.forEach(q=>{q[1]=a;q[3]=b})}
+  const c=s.map((p,i)=>p&&cropOf(card,i).slice());
   let k=s.map((p,i)=>p?Math.min(aw/((c[i][2]-c[i][0])*p.vp.width),ah/((c[i][3]-c[i][1])*p.vp.height)):9);
   if(card.align)k=[Math.min(...k),Math.min(...k)];
   return s.map((p,i)=>p&&{p,crop:c[i],k:k[i],ah,CW,CH,mx,my});
@@ -143,7 +229,7 @@ async function build(list,o,which){
         pg.pushOperators(L.pushGraphicsState());
         if(card.turn)pg.pushOperators(L.concatTransformationMatrix(0,1,-1,0,W,0));
         place(pg,e[0],l.p,X,Y,l.k);
-        for(const b of [...l.p.hide,...l.p.user]){const x0=Math.max(b[0],c[0]),x1=Math.min(b[2],c[2]),y0=Math.max(b[1],c[1]),y1=Math.min(b[3],c[3]);
+        for(const b of [...masks(card,l.p),...l.p.user]){const x0=Math.max(b[0],c[0]),x1=Math.min(b[2],c[2]),y0=Math.max(b[1],c[1]),y1=Math.min(b[3],c[3]);
           if(x1>x0&&y1>y0)pg.drawRectangle({x:X+(x0-c[0])*vw,y:Y+h-(y1-c[1])*vh,width:(x1-x0)*vw,height:(y1-y0)*vh,color:L.rgb(1,1,1)})}
         let top=CH-my,t=clean(card.name||'');const right=l.p.wind!=='right',room=CW-2*mx;
         if(t){let z=10;while(z>6.5&&bold.widthOfTextAtSize(t,z)>room)z-=.25;
@@ -191,53 +277,85 @@ function testFace(pg,s,o,bold,reg){
 }
 
 async function preview(){
-  const id=++seq,card=cards[cur];rev++;$('pair').hidden=!card;$('empty').hidden=!!card;
+  const id=++seq,card=cards[cur];rev++;$('work').hidden=!card;$('empty').hidden=!!card;
   if(!card){say('');warm();return}
   try{
-    const o={...opts(),sheet:false,fold:null,end:false,n:1,sc:1,shift:[[0,0],[0,0]]};
+    const real=opts(),flat={...real,n:1,sc:1,shift:[[0,0],[0,0]]},F=real.err?null:real.fold;
+    const o=F?flat:{...flat,sheet:false,fold:null,end:false};
     const bytes=await build([card],o,'both');if(id!==seq)return;
     const doc=await pdfjsLib.getDocument({data:bytes,isEvalSupported:false,standardFontDataUrl:'vendor/pdfjs/standard_fonts/'}).promise;
-    for(let s=0;s<2;s++){
-      const c=document.createElement('canvas'),k=720/o.W;c.width=720;c.height=Math.round(o.H*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
-      if(card.side[s]>=0){const p=await doc.getPage(s+1);await p.render({canvasContext:x,viewport:p.getViewport({scale:k})}).promise}
-      if(id!==seq)return;
-      const t=$('c'+s);t.width=c.width;t.height=c.height;t.getContext('2d').drawImage(c,0,0);
-      const p=card.pages[card.side[s]];$('cap'+s).textContent=(s?'Back':'Front')+(p?.wind?', wind '+p.wind:p?'':', blank');
-    }
-    const w=card.side.map(i=>card.pages[i]).filter(Boolean),lay=layout(card,o).filter(Boolean);
-    const miss=w.some(p=>!p.arrow);
-const pc=Math.round(lay[0].k*100),alt=layout({...card,turn:!card.turn},o).filter(Boolean)[0].k/lay[0].k;
-    say(miss?'No wind arrow was found on at least one page. Check the wind direction before you fly it.':`${inch(o.W)} × ${inch(o.H)} inch card. Figures print at ${pc}% of the original form.`+(alt>1.2?` ${card.turn?'Upright':'Turned sideways'}, they would print ${Math.round(alt*100-100)}% larger.`:''));
-    warm();
+    const paint=async(no,w,h,px,el)=>{
+      const c=document.createElement('canvas'),k=px/w;c.width=px;c.height=Math.round(h*k);const x=c.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);
+      if(no){const p=await doc.getPage(no);await p.render({canvasContext:x,viewport:p.getViewport({scale:k})}).promise}
+      if(id!==seq)return false;
+      el.width=c.width;el.height=c.height;el.getContext('2d').drawImage(c,0,0);return true};
+    const cap=s=>{const p=pageOf(card,s);return (s?'Back':'Front')+(p?.wind?', wind '+p.wind:p?'':', blank')};
+    if(F){ /* the sheet exactly as it prints, with the folds drawn over it */
+      if(!await paint(1,F.pg[0],F.pg[1],1600,$('cs')))return;
+      const a=F.pg[0],pc=v=>v/a*100+'%';
+      $('f0').style.left=pc(F.x);$('f1').style.left=pc(F.x+o.W);$('f0').hidden=F.x<1;
+      $('flap').style.width=pc(F.x);$('flap').textContent=F.x>99?`Blank flap, ${inch(F.x)} in. Folds behind the front.`:'';
+      ['Flap',cap(0),cap(1)].forEach((t,i)=>{const k=$('k'+i);k.textContent=i||F.x>40?t:'';k.style.width=pc(i?o.W:F.x)});
+    }else for(let s=0;s<2;s++){if(!await paint(card.side[s]>=0?s+1:0,o.W,o.H,720,$('c'+s)))return;$('cap'+s).textContent=cap(s)}
+    $('sheet').hidden=!F;$('pair').hidden=!!F;$('rh').textContent=F?`Folds to ${inch(o.W)} × ${inch(o.H)} inches`:`Your ${inch(o.W)} × ${inch(o.H)} inch card`;
+    const o2=card.text?card:null,w=[0,1].map(i=>pageOf(card,i)).filter(Boolean),lay=layout(card,o).filter(Boolean);
+    const pcs=[...new Set(lay.map(l=>Math.round(l.k*100)))],alt=layout({...card,turn:!card.turn},o).filter(Boolean)[0].k/lay[0].k;
+    say('');
+    $('info').textContent=(o2?.illegal?`OpenAero could not read ${o2.illegal===1?'one figure':o2.illegal+' figures'}, marked with a red cross. ${o2.notes.join('. ')}`:o2?`${o2.figures} figure${o2.figures===1?'':'s'}, drawn by OpenAero.${o2.notes.length?` OpenAero notes: ${o2.notes.join('. ')}.`:''}`:`Figures print at ${pcs.map(p=>p+'%').join(' front and ')}${pcs.length>1?' back':''} of the original size.`)
+      +(w.some(p=>!p.arrow)?' No wind arrow was found on at least one page. Check the wind direction before you fly it.':'')
+      +(alt>1.2?` ${card.turn?'Upright':'Turned sideways'}, they would print ${Math.round(alt*100-100)}% larger.`:'');
+    clearTimeout(warming);warming=setTimeout(warm,300);
   }catch(e){console.error(e);say('That card could not be drawn: '+e.message)}
 }
-const later=()=>{clearTimeout(timer);timer=setTimeout(preview,120)};
-function crops(){
-  const card=cards[cur];
-  for(let s=0;s<2;s++){const el=$('s'+s);el.replaceChildren();const p=card?.pages[card.side[s]];el.hidden=!p;if(!p)continue;
-    const v=document.createElement('canvas');v.width=p.cv.width;v.height=p.cv.height;v.getContext('2d').drawImage(p.cv,0,0);
-    el.append(v);
-    const drag=(c,cls)=>{const box=document.createElement('div');box.className=cls;
-      const pos=()=>{box.style.cssText=`left:${c[0]*100}%;top:${c[1]*100}%;width:${(c[2]-c[0])*100}%;height:${(c[3]-c[1])*100}%`};
-      for(const [a,b] of [[0,1],[2,1],[0,3],[2,3]]){const i=document.createElement('i');i.dataset.a=a;i.dataset.b=b;i.style.left=a?'100%':0;i.style.top=b>1?'100%':0;box.append(i)}
-      box.onpointerdown=e=>{e.preventDefault();box.setPointerCapture(e.pointerId);const r=el.getBoundingClientRect(),c0=c.slice(),h=e.target.dataset,X=e.clientX,Y=e.clientY;
-        box.onpointermove=m=>{let dx=(m.clientX-X)/r.width,dy=(m.clientY-Y)/r.height;
-          if(h.a!==undefined){const a=+h.a,b=+h.b,cl=v=>Math.min(1,Math.max(0,v));
-            c[a]=a?Math.max(c0[0]+.02,cl(c0[2]+dx)):Math.min(c0[2]-.02,cl(c0[0]+dx));c[b]=b>1?Math.max(c0[1]+.02,cl(c0[3]+dy)):Math.min(c0[3]-.02,cl(c0[1]+dy))}
-          else{dx=Math.min(1-c0[2],Math.max(-c0[0],dx));dy=Math.min(1-c0[3],Math.max(-c0[1],dy));c[0]=c0[0]+dx;c[2]=c0[2]+dx;c[1]=c0[1]+dy;c[3]=c0[3]+dy}
-          pos()};
-        box.onpointerup=box.onpointercancel=()=>{box.onpointermove=null;later()}};
-      pos();el.append(box)};
-    drag(p.crop,'crop');for(const c of p.user)drag(c,'crop hid');
-}
+let warming=0;
+/* A change makes every prepared PDF stale at once, not only when the preview catches up. */
+const later=()=>{rev++;clearTimeout(timer);timer=setTimeout(preview,120)};
+const clamp=(v,a,b)=>Math.min(b,Math.max(a,v)), MIN=.02;
+function editor(){
+  const card=cards[cur],el=$('src');el.replaceChildren();if(!card)return;
+  const p=pageOf(card,active);el.hidden=$('tip').hidden=!p;$('blank').hidden=!!p;
+  for(const s of [0,1])$('t'+s).setAttribute('aria-pressed',s===active);
+  for(const i of ['trim','whole','hide'])$(i).disabled=!p;
+  if(!p)return;
+  const v=document.createElement('canvas');v.width=p.cv.width;v.height=p.cv.height;v.getContext('2d').drawImage(p.cv,0,0);el.append(v);
+  const at=(b,c)=>{b.style.left=c[0]*100+'%';b.style.top=c[1]*100+'%';b.style.width=(c[2]-c[0])*100+'%';b.style.height=(c[3]-c[1])*100+'%'};
+  for(const m of masks(card,p)){const b=document.createElement('div');b.className='mask';at(b,m);el.append(b)}
+  const crop=cropOf(card,active),changed=c=>{if(c===crop&&linked(card)){const o=cropOf(card,1-active);o[1]=c[1];o[3]=c[3]}later()};
+  /* move c by a drag that began at c0. a and b name the edges held; with neither, the whole box moves */
+  const shift=(c,c0,a,b,dx,dy)=>{
+    if(a===undefined&&b===undefined){dx=clamp(dx,-c0[0],1-c0[2]);dy=clamp(dy,-c0[1],1-c0[3]);c[0]=c0[0]+dx;c[2]=c0[2]+dx;c[1]=c0[1]+dy;c[3]=c0[3]+dy;return}
+    if(a!==undefined)c[a]=+a?clamp(c0[2]+dx,c0[0]+MIN,1):clamp(c0[0]+dx,0,c0[2]-MIN);
+    if(b!==undefined)c[b]=+b>1?clamp(c0[3]+dy,c0[1]+MIN,1):clamp(c0[1]+dy,0,c0[3]-MIN)};
+  const follow=(box,e,move,end)=>{
+    const r=el.getBoundingClientRect(),X=e.clientX,Y=e.clientY;box.setPointerCapture(e.pointerId);
+    box.onpointermove=m=>move((m.clientX-X)/r.width,(m.clientY-Y)/r.height);
+    box.onpointerup=box.onpointercancel=()=>{box.onpointermove=box.onpointerup=box.onpointercancel=null;end?.()}};
+  const frame=(c,hid)=>{
+    const box=document.createElement('div');box.className=hid?'crop hid':'crop';box.tabIndex=0;box.setAttribute('role','group');
+    box.setAttribute('aria-label',hid?'Hidden area. Arrow keys move it, Shift and arrow keys resize it, Delete removes it.':'Crop. Arrow keys move it, Shift and arrow keys resize it.');
+    for(const [a,b] of [['',1],['',3],[0,''],[2,''],[0,1],[2,1],[0,3],[2,3]]){const i=document.createElement('i');if(a!=='')i.dataset.a=a;if(b!=='')i.dataset.b=b;box.append(i)}
+    const gone=()=>{p.user.splice(p.user.indexOf(c),1);box.remove();later()};
+    if(hid){const x=document.createElement('button');x.textContent='×';x.setAttribute('aria-label','Stop hiding this area');x.onpointerdown=e=>e.stopPropagation();x.onclick=gone;box.append(x)}
+    box.onpointerdown=e=>{if(e.button)return;e.preventDefault();e.stopPropagation();box.focus({preventScroll:true});const c0=c.slice(),{a,b}=e.target.dataset;
+      follow(box,e,(dx,dy)=>{shift(c,c0,a,b,dx,dy);at(box,c);changed(c)})};
+    box.onkeydown=e=>{const d={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+      if(hid&&(e.key==='Delete'||e.key==='Backspace')){e.preventDefault();gone();return}
+      if(!d)return;e.preventDefault();const z=.004;shift(c,c.slice(),e.shiftKey?2:undefined,e.shiftKey?3:undefined,d[0]*z,d[1]*z);at(box,c);changed(c)};
+    at(box,c);el.append(box);return box};
+  const main=frame(crop);for(const c of p.user)frame(c,true);
+  /* Outside the box, a mouse or pen draws a new one. A finger there scrolls the page. */
+  el.onpointerdown=e=>{if(e.button||e.pointerType==='touch')return;e.preventDefault();
+    const r=el.getBoundingClientRect(),x=clamp((e.clientX-r.left)/r.width,0,1),y=clamp((e.clientY-r.top)/r.height,0,1);
+    follow(el,e,(dx,dy)=>{if(Math.abs(dx)<MIN||Math.abs(dy)<MIN)return;const u=clamp(x+dx,0,1),w=clamp(y+dy,0,1);
+      if(Math.abs(u-x)<MIN||Math.abs(w-y)<MIN)return;
+      crop.splice(0,4,Math.min(x,u),Math.min(y,w),Math.max(x,u),Math.max(y,w));at(main,crop);changed(crop)})};
 }
 function steps(){
   const o=opts(),hand=o.end?'turn it top to bottom':'turn it sideways, like a page';
-  const F=o.fold,W=o.W,w=inch(W);$('fold').hidden=!F||!!o.err;
+  const F=o.fold,W=o.W,w=inch(W);
   $('l85').textContent=`${w} × ${inch(o.P[0])}`;$('l11').textContent=`${w} × ${inch(o.P[1])}`;
   $('warn').textContent=o.err;$('warn').hidden=!o.err;
   for(const i of ['pBoth','pTest'])$(i).disabled=!!o.err||i==='pBoth'&&!cards.length;
-  if(F&&!o.err){const [a,b]=F.pg;$('fold').style.aspectRatio=a+'/'+b;$('fold').innerHTML=[['f',F.x,F.x>99?`Flap, ${inch(F.x)} in`:''],['',W,`Front<br>${w} in`],['',W,`Back<br>${w} in`]].map(([c,z,t])=>`<div class="${c}" style="width:${z/a*100}%">${t}</div>`).join('')}
   $('pFront').hidden=$('pBack').hidden=!!F;$('bx').disabled=$('by').disabled=!!F;$('pBoth').textContent=F?'Print the card':'Print both sides';
   const paper=$('paper').value==='a4'?'A4':'Letter';
   const dialog=size=>touch?`Tap print, then choose Print${canShare?'':' from the Share menu'}. Pick your AirPrint printer and ${size} paper.`:`In the print dialog choose ${size} paper and Actual size or 100%.`;
@@ -259,15 +377,20 @@ function steps(){
     `In the cockpit, ${hand}. The other wind direction comes up right side up.`
   ]).map(t=>Object.assign(document.createElement('li'),{textContent:t})));
 }
-function ui(){
+function ui(fill=true){
   const card=cards[cur];
-  $('chips').replaceChildren(...(cards.length>1?cards:[]).map((c,i)=>{const b=document.createElement('button');b.textContent=c.name||'Card '+(i+1);b.setAttribute('aria-pressed',i===cur);b.onclick=()=>{cur=i;ui()};return b}));
-  for(let s=0;s<2;s++){const el=$('p'+s);el.replaceChildren(...(card?[...(s?[new Option('Blank',-1)]:[]),...card.pages.map((p,i)=>new Option('Page '+p.no+(p.form?', Form '+p.form:'')+(p.wind?', wind '+p.wind:''),i))]:[]));if(card)el.value=card.side[s]}
-  $('name').value=card?.name||'';$('align').checked=card?.align??true;$('turn').checked=!!card?.turn;
-  for(const i of ['pFront','pBack','swap','trim','del','name','p0','p1','align','turn','hide'])$(i).disabled=!card;
+  /* the box follows the card on screen, but is never rewritten while someone types in it */
+  if(fill){clearTimeout(typing);drawing++;target=card?.text?card:null;$('seq').value=target?target.text:''}
+  $('more').hidden=!target;
+  $('chips').replaceChildren(...(cards.length>1?cards:[]).map((c,i)=>{const b=document.createElement('button');b.textContent=c.name||'Card '+(i+1);b.setAttribute('aria-pressed',i===cur);b.onclick=()=>{cur=i;active=0;ui()};return b}));
+  if(card)$('pg').replaceChildren(...(active?[new Option('Blank',-1)]:[]),...card.pages.map((p,i)=>new Option(p.no+(p.form?', Form '+p.form:'')+(p.wind?', wind '+p.wind:''),i)));
+  if(card)$('pg').value=card.side[active];
+  $('name').value=card?.name||'';$('align').checked=card?.align??true;$('turn').checked=!!card?.turn;$('clean').checked=card?.clean??true;
+  for(const i of ['pFront','pBack','swap','del','name','pg','align','turn','clean'])$(i).disabled=!card;
   $('pBack').disabled=!cards.some(c=>c.side[1]>=0);$('swap').disabled=!card||card.side[1]<0;
+  $('align').disabled=!card||card.side[1]<0||card.side[0]===card.side[1];
   lockH();
-  crops();steps();preview();
+  editor();steps();preview();
 }
 /* PDFs are kept ready so a tap can share or open one at once. iOS refuses when the wait is too long. */
 let ready=new Map(), rev=0;
@@ -300,13 +423,19 @@ async function save(which,test){
   }
 }
 async function take(files){
-  for(const f of files){try{say('Reading '+f.name+'…');await addPdf(new Uint8Array(await f.arrayBuffer()),f.name)}catch(e){ui();clearTimeout(timer);seq++;say(f.name+': '+e.message);return}}
+  for(const f of files){try{say('Reading '+f.name+'…');await (/\.seq$/i.test(f.name)?addSeq(await f.text(),f.name):addPdf(new Uint8Array(await f.arrayBuffer()),f.name))}catch(e){ui();clearTimeout(timer);seq++;say(f.name+': '+e.message);return}}
   ui();
 }
+$('seq').addEventListener('input',e=>typed(/^insertFromPaste|^insertFromDrop/.test(e.inputType)?0:450));
+$('more').onclick=()=>{target=null;$('seq').value='';$('more').hidden=true;$('seq').focus()};
+addEventListener('paste',e=>{ /* pasting anywhere outside a field works too */
+  if(e.target.closest?.('input,textarea,select'))return;
+  const t=e.clipboardData?.getData('text/plain');if(!t?.trim())return;
+  e.preventDefault();$('paste').open=true;$('seq').value=t;typed(0)});
 $('file').onchange=e=>{take([...e.target.files]);e.target.value=''};
 addEventListener('dragover',e=>{e.preventDefault();$('stage').classList.add('drop')});
 addEventListener('dragleave',e=>{if(!e.relatedTarget)$('stage').classList.remove('drop')});
-addEventListener('drop',e=>{e.preventDefault();$('stage').classList.remove('drop');const f=[...e.dataTransfer.files].filter(f=>/\.pdf$/i.test(f.name)||f.type==='application/pdf');f.length?take(f):say('That isn’t a PDF.')});
+addEventListener('drop',e=>{e.preventDefault();$('stage').classList.remove('drop');const f=[...e.dataTransfer.files].filter(f=>/\.(pdf|seq)$/i.test(f.name)||f.type==='application/pdf');f.length?take(f):say('That isn’t a PDF or an OpenAero .seq file.')});
 let own=['4','6']; /* the size typed for pre-cut cards, kept while a stock fixes it */
 const lockH=()=>{const o=opts();if(!$('h').disabled)own[1]=$('h').value;if(!$('w').disabled)own[0]=$('w').value;
   $('w').disabled=$('paper').disabled=o.sheet;$('w').value=o.sheet?4:own[0];if(o.sheet)$('paper').value='letter';
@@ -316,16 +445,21 @@ $('h').disabled=true;
 try{const s=JSON.parse(localStorage.getItem(KEY));if(s){for(const i of IDS)if(s.v[i]!=null)$(i).value=s.v[i];own=s.own;document.querySelector(`[name=stock][value=${s.mode}]`).checked=true;$('fEnd').checked=s.end;$('oSave').checked=s.save;$('w').disabled=s.mode==='sheet'}}catch(e){}
 for(const i of [...IDS,'sF85','sF11','sCard','sSheet','fSide','fEnd','oOpen','oSave'])$(i).addEventListener('input',()=>{lockH();store();steps();later()});
 $('reset').onclick=()=>{try{localStorage.removeItem(KEY)}catch(e){}for(const i of [...IDS,'sF85','fSide','oOpen']){const e=$(i);if(e.type==='radio')e.checked=true;else if(e.options)e.selectedIndex=0;else e.value=e.defaultValue}own=['4','6'];$('w').disabled=false;$('h').disabled=true;lockH();steps();later()};
-for(const s of [0,1])$('p'+s).onchange=e=>{cards[cur].side[s]=+e.target.value;ui()};
+for(const s of [0,1])$('t'+s).onclick=()=>{active=s;ui(false)};
+$('pg').onchange=e=>{const c=cards[cur];c.side[active]=+e.target.value;sync(c);ui(false)};
 $('name').oninput=e=>{cards[cur].name=e.target.value;later()};
 $('turn').onchange=e=>{cards[cur].turn=e.target.checked;later()};
-$('hide').onclick=()=>{for(const i of new Set(cards[cur].side))if(i>=0){const p=cards[cur].pages[i],c=p.crop,x=(c[0]+c[2])/2,y=(c[1]+c[3])/2;p.user.push([x-.08,y-.06,x+.08,y+.06])}ui()};
-$('align').onchange=e=>{cards[cur].align=e.target.checked;later()};
-$('swap').onclick=()=>{cards[cur].side.reverse();ui()};
-$('trim').onclick=()=>{for(const p of cards[cur].pages){p.crop=p.auto.slice();p.user=[]}ui()};
-$('del').onclick=()=>{cards.splice(cur,1);cur=Math.max(0,cur-1);ui()};
+$('clean').onchange=e=>{cards[cur].clean=e.target.checked;editor();later()};
+$('hide').onclick=()=>{const c=cards[cur],q=cropOf(c,active),x=clamp((q[0]+q[2])/2,.08,.92),y=clamp((q[1]+q[3])/2,.06,.94);pageOf(c,active).user.push([x-.08,y-.06,x+.08,y+.06]);editor();later()};
+$('align').onchange=e=>{const c=cards[cur];c.align=e.target.checked;sync(c);editor();later()};
+$('swap').onclick=()=>{const c=cards[cur];c.side.reverse();c.crops.reverse();ui(false)};
+/* lined-up sides are reset together, or the other box would stretch this one */
+const recrop=f=>{const c=cards[cur];for(const s of linked(c)?[0,1]:[active]){const p=pageOf(c,s);c.crops[s][c.side[s]]=f(p)}sync(c);editor();later()};
+$('trim').onclick=()=>recrop(p=>{p.user=[];return p.auto.slice()});
+$('whole').onclick=()=>recrop(()=>[0,0,1,1]);
+$('del').onclick=()=>{cards.splice(cur,1);cur=Math.max(0,cur-1);active=0;ui()};
 $('pBoth').onclick=()=>save('both');$('pFront').onclick=()=>save('front');$('pBack').onclick=()=>save('back');$('pTest').onclick=()=>save('both',true);
-if(touch){$('empty').firstElementChild.textContent='Tap to choose your sequence PDF';$('empty').lastElementChild.textContent='OpenAero PDFs with Form B and Form C become the two sides of the card. The file stays on this device.'}
+if(touch){$('tip').textContent='Drag inside the box to move it, or an edge or corner to resize it. Gray areas are left off the card.';$('empty').firstElementChild.textContent='Tap to choose a sequence PDF or .seq file';$('empty').lastElementChild.textContent='Drag a box over the sequence and it becomes a card that folds to fit a 4 inch holder. The file stays on this device.'}
 if(canShare)$('openLab').textContent='Share to print with AirPrint';else if(touch)$('openLab').textContent='Open the PDF, then Share and Print';
 $('apply').onclick=()=>{
   const got=parseFloat($('meas').value)/+$('unit').value,p=$('fixed');p.hidden=false;

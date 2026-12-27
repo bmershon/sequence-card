@@ -6,23 +6,46 @@
 <meta name="apple-mobile-web-app-title" content="Sequence card">
 <meta name="format-detection" content="telephone=no">
 <title>Sequence card</title>
-<meta name="description" content="Turns an aerobatic sequence PDF into a two-sided cockpit card, 4 inches wide by default, with no cutting.">
+<meta name="description" content="Crop the sequence out of any PDF and turn it into a two-sided cockpit card, 4 inches wide by default, with no cutting.">
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
 <header class="band top" id="stage"><div class="in">
-<div class="head"><h1>Sequence card</h1><label class="file">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" multiple></label></div>
+<div class="head"><h1>Sequence card <span id="version"></span></h1><label class="file">Choose file<input type="file" id="file" accept="application/pdf,.pdf,.seq" multiple></label></div>
 <div class="chips" id="chips"></div>
-<label id="empty" for="file"><b>Drop your sequence PDF here</b><span>Or click to choose one. OpenAero PDFs with Form B and Form C become the two sides of the card. The file stays on this device.</span></label>
-<div class="pair" id="pair" hidden><figure><figcaption id="cap0">Front</figcaption><canvas id="c0"></canvas></figure><figure><figcaption id="cap1">Back</figcaption><canvas id="c1"></canvas></figure></div>
+<label id="empty" for="file"><b>Drop a sequence PDF or OpenAero .seq file here</b><span>Or click to choose one. Drag a box over the sequence and it becomes a card that folds to fit a 4 inch holder. The file stays on this device.</span></label>
+<details id="paste"><summary>Paste OpenAero text instead</summary>
+<label for="seq" class="lab">Your OpenAero sequence</label>
+<textarea id="seq" rows="4" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="The text from OpenAero’s sequence box, for example: o 2h1 iv"></textarea>
+<button id="more" hidden>Add another sequence</button></details>
 <p id="msg" role="status">Loading the PDF tools…</p>
 </div></header>
 <main class="band"><div class="in">
+<div class="work" id="work" hidden><section>
+<h2>Drag the box over your sequence</h2>
+<div class="bar"><div class="tabs" role="group" aria-label="Side to crop"><button id="t0">Front</button><button id="t1">Back</button></div>
+<label class="pick"><span>Page</span><select id="pg"></select></label></div>
+<div class="src" id="src"></div>
+<p id="blank" hidden>The back is blank. Choose a page above to print something on it.</p>
+<small id="tip">Drag inside the box to move it, or an edge or corner to resize it. Drag outside it to draw a new one. Gray areas are left off the card.</small>
+<div class="acts"><button id="trim">Find the sequence again</button><button id="whole">Whole page</button><button id="hide">Hide an area</button><button id="swap">Swap front and back</button></div>
+<label class="opt"><input type="checkbox" id="align"><span>Line up both sides<small>Same scale, and the top and bottom of both boxes move together.</small></span></label>
+<label class="opt"><input type="checkbox" id="clean" checked><span>Leave off tables and sequence code<small>Turn this off if part of your sequence is covered in gray.</small></span></label>
+<label class="opt"><input type="checkbox" id="turn"><span>Turn the sequence sideways on the card<small>Larger figures when the sequence is wider than it is tall.</small></span></label>
+</section><section class="result">
+<h2 id="rh">Your card</h2>
+<div id="sheet" hidden><div class="paper"><canvas id="cs"></canvas><span id="flap"></span><i id="f0"></i><i id="f1"></i></div><div class="caps"><span id="k0"></span><span id="k1"></span><span id="k2"></span></div></div>
+<div class="pair" id="pair" hidden><figure><figcaption id="cap0">Front</figcaption><canvas id="c0"></canvas></figure><figure><figcaption id="cap1">Back</figcaption><canvas id="c1"></canvas></figure></div>
+<p id="info" role="status"></p>
+<label><span class="lab">Name on the card</span><input type="text" id="name" maxlength="120"></label>
+<div class="acts"><button class="pri" id="pBoth">Both sides</button><button id="pFront">Front only</button><button id="pBack">Back only</button><button id="del">Remove this card</button></div>
+<p id="status" role="status"></p>
+</section></div>
 <div class="cols"><section>
 <h2>Card and stock</h2>
 <fieldset><legend>What you are printing on</legend>
-<label class="opt"><input type="radio" name="stock" id="sF85" value="f85" checked><span>Full sheet, folds to <b id="l85"></b><small>Printed on one side, then folded twice. No cutting.</small></span></label>
+<label class="opt"><input type="radio" name="stock" id="sF85" value="f85" checked><span>Full sheet, folds to <b id="l85"></b><small>For a 4 inch holder. Printed on one side, then folded twice. No cutting.</small></span></label>
 <label class="opt"><input type="radio" name="stock" id="sF11" value="f11"><span>Full sheet, folds to <b id="l11"></b><small>Thinner: two layers and a narrow tuck. Printed on one side.</small></span></label>
 <label class="opt"><input type="radio" name="stock" id="sCard" value="card"><span>Pre-cut cards<small>The PDF page is the card itself, so nothing gets cut.</small></span></label>
 <label class="opt"><input type="radio" name="stock" id="sSheet" value="sheet"><span>Perforated letter sheet, two 4 × 6 cards<small>For centered postcard sheets such as Avery 5389. Tear along the perforations.</small></span></label></fieldset>
@@ -37,23 +60,12 @@
 <label class="opt"><input type="radio" name="flip" id="fSide" value="side" checked><span>Sideways, like turning a page</span></label>
 <label class="opt"><input type="radio" name="flip" id="fEnd" value="end"><span>End over end, top edge to bottom</span></label></fieldset>
 </section><section>
-<h2>Print</h2>
+<h2>Print and fold</h2>
 <fieldset><label class="opt"><input type="radio" name="out" id="oOpen" value="open" checked><span id="openLab">Open in a new tab to print</span></label>
 <label class="opt"><input type="radio" name="out" id="oSave" value="save"><span>Download the PDF</span></label></fieldset>
-<div class="acts"><button class="pri" id="pBoth">Both sides</button><button id="pFront">Front only</button><button id="pBack">Back only</button><button id="pTest">Alignment test</button></div>
-<p id="status" role="status"></p>
-<div id="fold" aria-hidden="true"></div>
+<div class="acts"><button id="pTest">Print the alignment test</button></div>
 <ol id="steps"></ol>
 </section></div>
-<details><summary>Change pages, name or crop</summary>
-<div class="row" style="margin-top:14px"><label><span class="lab">Front page</span><select id="p0"></select></label><label><span class="lab">Back page</span><select id="p1"></select></label></div>
-<label><span class="lab">Name on the card</span><input type="text" id="name" maxlength="120"></label>
-<label class="opt"><input type="checkbox" id="align" checked><span>Line up both sides<small>Same scale, with each figure at the same height front and back.</small></span></label>
-<label class="opt"><input type="checkbox" id="turn"><span>Turn the sequence sideways on the card<small>Larger figures when the sequence is wider than it is tall.</small></span></label>
-<div class="acts"><button id="hide">Hide an area</button><button id="swap">Swap front and back</button><button id="trim">Reset crop and hidden areas</button><button id="del">Remove this card</button></div>
-<div class="srcs"><div class="src" id="s0"></div><div class="src" id="s1"></div></div>
-<small style="margin-top:8px">Drag a corner to resize a box, or drag inside it to move it. Red is the crop. Gray areas are left off the card.</small>
-</details>
 <details><summary>Correct a printer that is off-size or off-center</summary>
 <p>Print the alignment test and measure from 0 to 3 on its ruler. Enter what you measured and the next print is corrected.</p>
 <div class="meas"><label><span class="lab">0 to 3 measured</span><input type="number" id="meas" inputmode="decimal" min="0" step="any" placeholder="3.00"></label><label><span class="lab">Unit</span><select id="unit"><option value="1">inches</option><option value="25.4">mm</option></select></label><button id="apply">Apply</button></div>
@@ -63,6 +75,7 @@
 <div class="row"><label><span class="lab">Front, right</span><input type="number" id="fx" step="0.01" value="0"></label><label><span class="lab">Front, up</span><input type="number" id="fy" step="0.01" value="0"></label><label><span class="lab">Back, right</span><input type="number" id="bx" step="0.01" value="0"></label><label><span class="lab">Back, up</span><input type="number" id="by" step="0.01" value="0"></label></div>
 </details>
 <button id="reset">Reset all settings</button>
+<footer><small>Sequences are drawn by <a href="https://openaero.net">OpenAero</a>, by Ringo Massa and others. Sequence card is free software, with no warranty, under the <a href="LICENSE">GNU GPL</a>, version 3 or later. <a href="https://github.com/bmershon/sequence-card">Source code</a></small></footer>
 </div></main>
 <script src="vendor/pdf-lib/pdf-lib.min.js"></script>
 <script src="vendor/pdfjs/pdf.min.js"></script>

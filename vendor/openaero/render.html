@@ -1,0 +1,94 @@
+<!doctype html>
+<!--
+  Draws a sequence with OpenAero and returns the shapes. Part of Sequence card.
+  Copyright (C) 2026 Brooks Mershon
+  SPDX-License-Identifier: GPL-3.0-or-later
+
+  OpenAero's files are used unmodified. This page replaces its interface: controls that
+  the drawing code looks up are stood in for, and its startup (which reads storage and
+  checks openaero.net for updates) never runs. The page is embedded in a sandboxed frame.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'">
+<title>OpenAero renderer</title>
+</head>
+<body>
+<div id="sequenceArea"></div>
+<script>
+/* Any control OpenAero asks for that is not here: unchecked, empty, never shown. */
+{
+  const real=document.getElementById.bind(document),made={};
+  const start={language:['select','en'],class:['input','powered'],sequence_text:['div']};
+  document.getElementById=id=>real(id)||(made[id]??=(()=>{
+    const [tag,value]=start[id]||['input',''],el=document.createElement(tag);
+    if(tag==='select')el.append(new Option(value,value));else if(value)el.value=value;
+    document.createElement('div').append(el);return el})());
+}
+</script>
+<script src="js/config.js"></script>
+<script src="components/languages/en.js"></script>
+<script src="data/figures/figures.js"></script>
+<script src="js/rulesWorker.js"></script>
+<script src="js/main.js"></script>
+<script>
+/* Interface, storage and contest rules play no part in drawing. */
+checkRules=displayAlerts=selectFigure=adjustMiniFormAPosition=changeSequenceInfo=setSequenceSaved=updateSaveFilename=buildButtons=updateSequenceOptions=()=>{};
+alertBox=()=>{};
+doOnLoad=()=>{ /* main.js calls this once the page is ready */
+  let failed='';
+  try{
+    OA.platform.smallMobile=OA.platform.mobile=false;OA.miniFormA=false;OA.sequenceEditing=false;
+    OA.sequenceText=$('sequence_text');OA.sportingClass=$('class');
+    updateUserTexts();parseFiguresFile();rebuildSequenceSvg();
+  }catch(e){console.error(e);failed=e.message||String(e)}
+  addEventListener('message',e=>{
+    if(e.source!==parent||typeof e.data?.text!=='string')return;
+    const out={id:e.data.id};
+    try{if(failed)throw Error(failed);Object.assign(out,render(e.data.text,e.data.cls))}catch(x){console.error(x);out.error=x.message||String(x);out.stack=x.stack}
+    parent.postMessage(out,'*')});
+  parent.postMessage({ready:true},'*');
+};
+function render(text,cls){
+  OA.sportingClass.value=cls==='glider'?'glider':'powered';
+  const notes=new Set(),forms=[];let figures=0,illegal=0;
+  for(const form of ['B','C']){
+    OA.activeForm=form;OA.alertMsgs=[];OA.alertMsgRules={};OA.unknownFigureLetter=false;
+    OA.activeSequence.figures=[]; /* or OpenAero takes this for an edit of the last sequence */
+    OA.sequenceText.textContent=text;
+    checkSequenceChanged(true);
+    for(const m of OA.alertMsgs)notes.add(new DOMParser().parseFromString(m,'text/html').body.textContent.trim());
+    figures=OA.figures.filter(f=>f.aresti).length;
+    illegal=OA.figures.filter(f=>f.paths?.some(p=>p.style==='illegalCross')).length;
+    if(figures||illegal)forms.push({form,...shapes(OA.SVGRoot)});
+  }
+  return {forms,notes:[...notes],figures,illegal,version};
+}
+/* Every line, shape and piece of text, with its own matrix, in OpenAero's units. */
+function shapes(svg){
+  const root=svg.getElementById('sequence'),wind=svg.getElementById('windArrow'),list=[];
+  const box=()=>{const b=root.getBBox();return [b.x,b.y,b.x+b.width,b.y+b.height]};
+  const matrix=el=>{let m=svg.createSVGMatrix();for(;el&&el!==svg;el=el.parentNode){const t=el.transform?.baseVal.consolidate();if(t)m=t.matrix.multiply(m)}return [m.a,m.b,m.c,m.d,m.e,m.f]};
+  const color=c=>{const n=(c.match(/[\d.]+/g)||[]).map(Number);return c==='none'||n.length<3||n[3]===0?null:n.slice(0,3).map(v=>v/255)};
+  for(const el of root.querySelectorAll('path,rect,circle,text')){
+    const s=getComputedStyle(el),m=matrix(el),fill=color(s.fill),stroke=parseFloat(s.strokeWidth)?color(s.stroke):null,a=k=>+el.getAttribute(k)||0;
+    if(el.tagName==='text'){
+      const size=parseFloat(s.fontSize),bold=+s.fontWeight>=600,spans=el.querySelectorAll('tspan');
+      for(const t of spans.length?spans:[el]){
+        if(!t.textContent.trim()||!t.getNumberOfChars())continue;
+        const p=t.getStartPositionOfChar(0),w=t.getComputedTextLength();
+        list.push({text:t.textContent,x:p.x,y:p.y,w,size,bold,anchor:s.textAnchor,fill:fill||[0,0,0],m})}
+      continue}
+    if(!fill&&!stroke)continue;
+    let d=el.getAttribute('d');
+    if(el.tagName==='rect')d=`M ${a('x')},${a('y')} h ${a('width')} v ${a('height')} h ${-a('width')} z`;
+    if(el.tagName==='circle')d=`M ${a('cx')-a('r')},${a('cy')} a ${a('r')},${a('r')} 0 1 0 ${2*a('r')},0 a ${a('r')},${a('r')} 0 1 0 ${-2*a('r')},0 z`;
+    list.push({d,fill,stroke,width:parseFloat(s.strokeWidth),dash:s.strokeDasharray==='none'?null:s.strokeDasharray.split(/[ ,]+/).map(parseFloat),m})}
+  let arrow=null;
+  if(wind){const b=wind.getBBox();arrow=[b.x,b.y,b.x+b.width,b.y+b.height];wind.remove()}
+  return {list,arrow,box:box()};
+}
+</script>
+</body>
+</html>

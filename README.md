@@ -1,10 +1,16 @@
 # Sequence card
 
-Turns an aerobatic sequence PDF into a two-sided cockpit card, exactly 4 inches wide by default, without cutting.
+Turns a sequence PDF into a two-sided cockpit card that folds to fit a 4 inch holder, without cutting.
 
-Drop in a PDF saved from [OpenAero](https://openaero.net). The app finds Form B (wind left) and Form C (wind right), leaves off the header, K table and blue sequence code, keeps the original wind arrow, and prints the two forms back to back at the same scale, with the file name across the top. Other PDFs work too: pick the pages, drag the crop, hide an area, or turn a wide sequence sideways.
+1. Drop in a PDF or an OpenAero `.seq` file.
+2. Drag the box over the sequence. Drag inside it to move it, an edge or corner to resize it, or outside it to draw a new one.
+3. Print the sheet and fold it twice. The preview shows the sheet as it prints, with the fold lines.
 
-PDFs are read in your browser and are not uploaded.
+With a PDF saved from [OpenAero](https://openaero.net), the box starts in the right place: Form B (wind left) goes on the front and Form C (wind right) on the back, at the same scale. The header, K table and blue sequence code are left off and the original wind arrow is kept. For any other PDF, pick the page for each side. Both sides can use the same page with different crops.
+
+With a `.seq` file, or sequence text pasted under **Paste OpenAero text instead**, the app draws both forms with OpenAero's own drawing code. Anything OpenAero cannot read is marked with a red cross. Contest rules are not checked.
+
+PDFs and sequences are read in your browser and are not uploaded.
 
 ## Run
 
@@ -18,7 +24,7 @@ Then open http://127.0.0.1:8124/. There is nothing to install or build, and a lo
 
 ## Print
 
-1. Print **Alignment test** on plain paper at Actual size (100%). Check the ruler.
+1. Choose **Print the alignment test** and print it on plain paper at Actual size (100%). Check the ruler.
 2. If it is off, open **Correct a printer that is off-size or off-center** and enter the correction.
 3. Print the card on card stock.
 
@@ -43,5 +49,23 @@ Always compare a new card with the original form before flying it.
 
 ## Code
 
+- `reference/alignment-test-fold-4x8.5.pdf`: the test fold that was printed and fits a 4 inch holder. The app’s default alignment test matches it.
 - `app.js`: page reading, card layout, PDF output and interface
+- `vendor/openaero/`: [OpenAero](https://github.com/OpenAero/main) (GPL-3.0-or-later), unmodified, and `render.html`, which runs it in a sandboxed frame
 - `vendor/`: [pdf-lib](https://pdf-lib.js.org) 1.17.1 (MIT), [PDF.js](https://mozilla.github.io/pdf.js/) 3.11.174 (Apache-2.0), [Saira](https://fonts.google.com/specimen/Saira) (OFL)
+
+## Version
+
+The version is shown next to the title and set by `VERSION` in `app.js`. Raise it with every change and add a line to [CHANGELOG.md](CHANGELOG.md):
+
+- major: a card prints or folds differently by default
+- minor: a new feature
+- patch: a fix
+
+## License
+
+Copyright (C) 2026 Brooks Mershon
+
+Sequence card is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. It comes with no warranty. See [LICENSE](LICENSE).
+
+It includes OpenAero, originally designed by Ringo Massa and built upon ideas of Jose Luis Aresti, Michael Golan, Alan Cassidy and many others, under the same license. The other libraries in `vendor/` keep their own licenses.

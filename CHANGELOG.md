@@ -1,0 +1,12 @@
+# Changelog
+
+## 1.0.0 (2026-12-27)
+
+First numbered version.
+
+- Large crop editor for each side: move, resize or redraw the box on the page.
+- Live preview of the sheet as it prints, with fold lines. Defaults to the 4 × 8.5 fold for a 4 inch holder.
+- One PDF page can supply both sides, with a different crop for each.
+- Opens OpenAero `.seq` files, as well as PDFs and pasted sequence text.
+- The crop box is exactly what prints. Lined-up sides no longer stretch each other out of sight.
+- Changing a card can no longer print the version from just before the change.
