@@ -1,4 +1,4 @@
-# Sequence card
+# Sequence Card [Folder]
 
 Turns a sequence PDF into a two-sided cockpit card that folds to fit a 4 inch holder, without cutting.
 

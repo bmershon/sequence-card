@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.2 (2026-12-27)
+
+- The title is now "Sequence Card [Folder]".
+
+## 1.0.1 (2026-12-27)
+
+- The header is US flag blue instead of red.
+
 ## 1.0.0 (2026-12-27)
 
 First numbered version.
