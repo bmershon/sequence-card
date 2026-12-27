@@ -2,7 +2,7 @@
 
 Turns an aerobatic sequence PDF into a two-sided cockpit card, exactly 4 inches wide by default, without cutting.
 
-Drop in a PDF saved from [OpenAero](https://openaero.net). The app finds Form B (wind left) and Form C (wind right), trims away the header, K table and footer, keeps the original wind arrow, and prints the two forms back to back at the same scale. Other PDFs work too: pick the pages and drag the crop yourself.
+Drop in a PDF saved from [OpenAero](https://openaero.net). The app finds Form B (wind left) and Form C (wind right), leaves off the header, K table and blue sequence code, keeps the original wind arrow, and prints the two forms back to back at the same scale, with the file name across the top. Other PDFs work too: pick the pages, drag the crop, hide an area, or turn a wide sequence sideways.
 
 PDFs are read in your browser and are not uploaded.
 

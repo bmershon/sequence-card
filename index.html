@@ -47,11 +47,12 @@
 </section></div>
 <details><summary>Change pages, name or crop</summary>
 <div class="row" style="margin-top:14px"><label><span class="lab">Front page</span><select id="p0"></select></label><label><span class="lab">Back page</span><select id="p1"></select></label></div>
-<label><span class="lab">Name on the card</span><input type="text" id="name" maxlength="60"></label>
+<label><span class="lab">Name on the card</span><input type="text" id="name" maxlength="120"></label>
 <label class="opt"><input type="checkbox" id="align" checked><span>Line up both sides<small>Same scale, with each figure at the same height front and back.</small></span></label>
-<div class="acts"><button id="swap">Swap front and back</button><button id="trim">Reset crops</button><button id="del">Remove this card</button></div>
+<label class="opt"><input type="checkbox" id="turn"><span>Turn the sequence sideways on the card<small>Larger figures when the sequence is wider than it is tall.</small></span></label>
+<div class="acts"><button id="hide">Hide an area</button><button id="swap">Swap front and back</button><button id="trim">Reset crop and hidden areas</button><button id="del">Remove this card</button></div>
 <div class="srcs"><div class="src" id="s0"></div><div class="src" id="s1"></div></div>
-<small style="margin-top:8px">Drag a corner to resize the crop, or drag inside it to move it.</small>
+<small style="margin-top:8px">Drag a corner to resize a box, or drag inside it to move it. Red is the crop. Gray areas are left off the card.</small>
 </details>
 <details><summary>Correct a printer that is off-size or off-center</summary>
 <p>Print the alignment test and measure from 0 to 3 on its ruler. Enter what you measured and the next print is corrected.</p>

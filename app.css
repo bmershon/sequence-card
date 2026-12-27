@@ -41,3 +41,4 @@ details{border-top:1px solid var(--line);padding-block:16px}summary{font-weight:
 #warn{margin:0 0 14px;font-weight:600;color:var(--link)}
 .meas{display:grid;grid-template-columns:minmax(0,1fr) 90px auto;gap:10px;align-items:end;margin-bottom:14px}
 @media(max-width:600px){.acts button{flex:1 1 auto}#empty{min-height:260px}.pair{gap:14px}.pair canvas{box-shadow:4px 5px 0 #0000002e}}
+.crop.hid{border-color:#444;background:#777c}.crop.hid i{background:#444}
