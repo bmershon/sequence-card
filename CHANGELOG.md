@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.3 (2026-12-27)
+
+- The README has screenshots and a link to the live app.
+
 ## 1.0.2 (2026-12-27)
 
 - The title is now "Sequence Card [Folder]".

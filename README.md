@@ -2,9 +2,15 @@
 
 Turns a sequence PDF into a two-sided cockpit card that folds to fit a 4 inch holder, without cutting.
 
+**[Open the live app](https://bmershon.github.io/sequence-card/)**. There is nothing to install.
+
+[![The app, with the crop box over a sequence on the left and the sheet to print on the right](docs/app.png)](https://bmershon.github.io/sequence-card/)
+
 1. Drop in a PDF or an OpenAero `.seq` file.
 2. Drag the box over the sequence. Drag inside it to move it, an edge or corner to resize it, or outside it to draw a new one.
 3. Print the sheet and fold it twice. The preview shows the sheet as it prints, with the fold lines.
+
+![The printed sheet: a blank flap, the front with wind left, and the back with wind right](docs/sheet.png)
 
 With a PDF saved from [OpenAero](https://openaero.net), the box starts in the right place: Form B (wind left) goes on the front and Form C (wind right) on the back, at the same scale. The header, K table and blue sequence code are left off and the original wind arrow is kept. For any other PDF, pick the page for each side. Both sides can use the same page with different crops.
 
@@ -14,7 +20,7 @@ PDFs and sequences are read in your browser and are not uploaded.
 
 ## Run
 
-Open `index.html`, or serve the folder:
+Use the [live app](https://bmershon.github.io/sequence-card/), or run your own copy: open `index.html`, or serve the folder:
 
 ```sh
 python3 -m http.server 8124 --bind 127.0.0.1
