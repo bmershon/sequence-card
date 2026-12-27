@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-title" content="Sequence card">
+<meta name="format-detection" content="telephone=no">
+<title>Sequence card</title>
+<meta name="description" content="Turns an aerobatic sequence PDF into a two-sided cockpit card, 4 inches wide by default, with no cutting.">
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="band top" id="stage"><div class="in">
+<div class="head"><h1>Sequence card</h1><label class="file">Choose PDF<input type="file" id="file" accept="application/pdf,.pdf" multiple></label></div>
+<div class="chips" id="chips"></div>
+<label id="empty" for="file"><b>Drop your sequence PDF here</b><span>Or click to choose one. OpenAero PDFs with Form B and Form C become the two sides of the card. The file stays on this device.</span></label>
+<div class="pair" id="pair" hidden><figure><figcaption id="cap0">Front</figcaption><canvas id="c0"></canvas></figure><figure><figcaption id="cap1">Back</figcaption><canvas id="c1"></canvas></figure></div>
+<p id="msg" role="status">Loading the PDF tools…</p>
+</div></header>
+<main class="band"><div class="in">
+<div class="cols"><section>
+<h2>Card and stock</h2>
+<fieldset><legend>What you are printing on</legend>
+<label class="opt"><input type="radio" name="stock" id="sF85" value="f85" checked><span>Full sheet, folds to <b id="l85"></b><small>Printed on one side, then folded twice. No cutting.</small></span></label>
+<label class="opt"><input type="radio" name="stock" id="sF11" value="f11"><span>Full sheet, folds to <b id="l11"></b><small>Thinner: two layers and a narrow tuck. Printed on one side.</small></span></label>
+<label class="opt"><input type="radio" name="stock" id="sCard" value="card"><span>Pre-cut cards<small>The PDF page is the card itself, so nothing gets cut.</small></span></label>
+<label class="opt"><input type="radio" name="stock" id="sSheet" value="sheet"><span>Perforated letter sheet, two 4 × 6 cards<small>For centered postcard sheets such as Avery 5389. Tear along the perforations.</small></span></label></fieldset>
+<p id="warn" role="alert" hidden></p>
+<div class="row"><label><span class="lab">Card width, inches</span><input type="number" id="w" inputmode="decimal" min="2.5" max="8" step="0.0625" value="4"></label>
+<label><span class="lab">Card length, inches</span><input type="number" id="h" inputmode="decimal" min="4" max="14" step="0.125" value="6"></label></div>
+<div class="row"><label><span class="lab">Paper</span><select id="paper"><option value="letter">Letter, 8.5 × 11</option><option value="a4">A4, 210 × 297 mm</option></select></label>
+<label><span class="lab">Copies of each card</span><input type="number" id="n" inputmode="numeric" min="1" max="50" value="1"></label></div>
+<div class="row"><label><span class="lab">Clear left and right, inches</span><input type="number" id="m" inputmode="decimal" min="0" max="1" step="0.005" value="0.4"></label>
+<label><span class="lab">Clear top and bottom, inches</span><input type="number" id="mt" inputmode="decimal" min="0" max="1" step="0.005" value="0.2"></label></div>
+<fieldset><legend>How the card flips in your holder</legend>
+<label class="opt"><input type="radio" name="flip" id="fSide" value="side" checked><span>Sideways, like turning a page</span></label>
+<label class="opt"><input type="radio" name="flip" id="fEnd" value="end"><span>End over end, top edge to bottom</span></label></fieldset>
+</section><section>
+<h2>Print</h2>
+<fieldset><label class="opt"><input type="radio" name="out" id="oOpen" value="open" checked><span id="openLab">Open in a new tab to print</span></label>
+<label class="opt"><input type="radio" name="out" id="oSave" value="save"><span>Download the PDF</span></label></fieldset>
+<div class="acts"><button class="pri" id="pBoth">Both sides</button><button id="pFront">Front only</button><button id="pBack">Back only</button><button id="pTest">Alignment test</button></div>
+<p id="status" role="status"></p>
+<div id="fold" aria-hidden="true"></div>
+<ol id="steps"></ol>
+</section></div>
+<details><summary>Change pages, name or crop</summary>
+<div class="row" style="margin-top:14px"><label><span class="lab">Front page</span><select id="p0"></select></label><label><span class="lab">Back page</span><select id="p1"></select></label></div>
+<label><span class="lab">Name on the card</span><input type="text" id="name" maxlength="60"></label>
+<label class="opt"><input type="checkbox" id="align" checked><span>Line up both sides<small>Same scale, with each figure at the same height front and back.</small></span></label>
+<div class="acts"><button id="swap">Swap front and back</button><button id="trim">Reset crops</button><button id="del">Remove this card</button></div>
+<div class="srcs"><div class="src" id="s0"></div><div class="src" id="s1"></div></div>
+<small style="margin-top:8px">Drag a corner to resize the crop, or drag inside it to move it.</small>
+</details>
+<details><summary>Correct a printer that is off-size or off-center</summary>
+<p>Print the alignment test and measure from 0 to 3 on its ruler. Enter what you measured and the next print is corrected.</p>
+<div class="meas"><label><span class="lab">0 to 3 measured</span><input type="number" id="meas" inputmode="decimal" min="0" step="any" placeholder="3.00"></label><label><span class="lab">Unit</span><select id="unit"><option value="1">inches</option><option value="25.4">mm</option></select></label><button id="apply">Apply</button></div>
+<p id="fixed" role="status" hidden></p>
+<p>For position, enter how far the print must move, in inches. Negative moves it left or down. On folded stock the front values move the whole sheet. Print the test again to confirm.</p>
+<div class="row"><label><span class="lab">Print size, percent</span><input type="number" id="sc" inputmode="decimal" min="80" max="125" step="0.01" value="100"></label></div>
+<div class="row"><label><span class="lab">Front, right</span><input type="number" id="fx" step="0.01" value="0"></label><label><span class="lab">Front, up</span><input type="number" id="fy" step="0.01" value="0"></label><label><span class="lab">Back, right</span><input type="number" id="bx" step="0.01" value="0"></label><label><span class="lab">Back, up</span><input type="number" id="by" step="0.01" value="0"></label></div>
+</details>
+<button id="reset">Reset all settings</button>
+</div></main>
+<script src="vendor/pdf-lib/pdf-lib.min.js"></script>
+<script src="vendor/pdfjs/pdf.min.js"></script>
+<script src="vendor/pdfjs/pdf.worker.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
